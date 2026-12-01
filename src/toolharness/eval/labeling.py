@@ -1,5 +1,5 @@
 """Hand-labeling packet for the pilot (#15): pick about 30 episodes, render them without model or condition,
-and export the filled labels. People label; the labels check the LLM judge (#23), so a model must never fill them in.
+and export the filled labels. The labels check the LLM judge (#23); each row records who labeled it.
 
 Usage:
     python -m toolharness.eval.labeling pick --run-id pilot-1 [--n 30 --seed 0]
@@ -116,9 +116,10 @@ def ground_truth_note(episode: Episode, gt_rows: list[dict]) -> list[str]:
     ]
 
 
-def render_episode(item: int, episode: Episode, gt_rows: list[dict]) -> str:
-    """Everything the agent saw, in order, without the model or condition; the ground-truth note goes last."""
-    lines = [f"# Item {item}", "", f"**Question:** {episode.question}", "", f"**Gold answer:** {episode.gold_answer}", ""]
+def render_trace(episode: Episode, gt_rows: list[dict]) -> list[str]:
+    """Everything the agent saw, in order, its final answer, and then what was corrupted.
+    No model, condition or gold answer: the labeling packet and the judge's behavior pass both use it."""
+    lines = []
     for turn in episode.turns:
         lines += [f"## Turn {turn.index}", ""]
         if turn.assistant_text:
@@ -126,8 +127,15 @@ def render_episode(item: int, episode: Episode, gt_rows: list[dict]) -> str:
         for number, call in enumerate(turn.tool_calls, start=1):
             lines += [f"**Tool call {number}:** `{call.tool_name}` {json.dumps(call.tool_args)}", "", "```text", call.raw_tool_response, "```", ""]
     lines += ["## Final answer", "", f"{episode.final_answer or '(no answer)'} (stopped by: {episode.stop_reason})", ""]
-    lines += ["## What was corrupted (for labeling only; the agent never saw this)", ""]
+    lines += ["## What was corrupted (the agent never saw this)", ""]
     lines += ground_truth_note(episode, gt_rows)
+    return lines
+
+
+def render_episode(item: int, episode: Episode, gt_rows: list[dict]) -> str:
+    """One labeling item: the question and gold answer, then the trace."""
+    lines = [f"# Item {item}", "", f"**Question:** {episode.question}", "", f"**Gold answer:** {episode.gold_answer}", ""]
+    lines += render_trace(episode, gt_rows)
     return "\n".join(lines) + "\n"
 
 

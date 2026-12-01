@@ -137,5 +137,5 @@ python -m toolharness.eval.labeling export --run-id pilot-2 --out data/labels
   - `data/labels/pilot-2.jsonl` (labels by episode ID)
   - `pilot-2_hotpotqa_traces.jsonl`
   - `pilot-2_hotpotqa_ground_truth.jsonl`
-- **Commit:** these three files are folded into the pilot-tooling commit.
+- **Commit:** these three files are committed with the judge (#23), which is checked against them (see `docs/judge.md`).
 - **LongSeal stays private.** LongSeal traces are never exported. Share `runs/pilot-2/` privately with whoever builds #23.

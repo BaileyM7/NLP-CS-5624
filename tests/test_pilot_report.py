@@ -18,6 +18,7 @@ from toolharness.eval.pilot_report import (
     projected_total,
     reflection_counts,
     reflection_table,
+    token_f1,
     verifier_cost,
     verifier_counts,
     verifier_table,
@@ -53,6 +54,14 @@ def test_exact_match_normalizes_like_hotpotqa():
     assert exact_match("an Apple", "apple")
     assert not exact_match("1999", "2000")
     assert not exact_match(None, "x")
+
+
+def test_token_f1_scores_overlap_like_hotpotqa():
+    assert token_f1("The Beatles.", "beatles") == 1.0
+    assert token_f1("Manchester, Maine", "Manchester") == pytest.approx(2 / 3)  # precision 1/2, recall 1
+    assert token_f1("1999", "2000") == 0.0
+    assert token_f1(None, "x") == 0.0
+    assert token_f1("yes it is", "yes") == 0.0  # the official script: yes/no answers must match exactly
 
 
 def test_mean_costs_group_by_model_condition_and_dataset():
