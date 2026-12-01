@@ -102,16 +102,22 @@ def pair_status(run_dir: Path, model: str, condition: str) -> dict:
     return {"expected": len(expected), "finished": len(expected) - len(missing), "missing": missing, "failed": failed, "cost": cost}
 
 
-def total_spent(run_dir: Path) -> float:
-    """Everything the run has spent so far, failed attempts included (from llm_usage.jsonl)."""
+def total_spent(run_dir: Path) -> tuple[float, int]:
+    """Everything the run has spent so far, failed attempts included (from llm_usage.jsonl), and how many rows
+    couldn't be read: before appends were locked, parallel lanes could overwrite each other's rows."""
     path = run_dir / "llm_usage.jsonl"
     if not path.exists():
-        return 0.0
+        return 0.0, 0
     spent = 0.0
+    unreadable = 0
     for line in path.read_text(encoding="utf-8").splitlines():
-        if line.strip():
+        if not line.strip():
+            continue
+        try:
             spent += json.loads(line).get("cost_usd") or 0.0
-    return spent
+        except json.JSONDecodeError:
+            unreadable += 1
+    return spent, unreadable
 
 
 def status_report(run_dir: Path) -> str:
@@ -139,7 +145,11 @@ def status_report(run_dir: Path) -> str:
                 unfinished.append(f"- {model} {condition}: {', '.join(missing)}")
 
     lines.append(f"| **Total** | | {finished_total}/{expected_total} | {failed_total} | ${cost_total:.2f} |")
-    lines += ["", f"Spent so far, failed attempts included (llm_usage.jsonl): ${total_spent(run_dir):.2f}"]
+    spent, unreadable = total_spent(run_dir)
+    spent_line = f"Spent so far, failed attempts included (llm_usage.jsonl): ${spent:.2f}"
+    if unreadable:
+        spent_line += f" ({unreadable} unreadable row{'s' if unreadable > 1 else ''} skipped)"
+    lines += ["", spent_line]
     if unfinished:
         lines += ["", "Not finished:", *unfinished]
     return "\n".join(lines)

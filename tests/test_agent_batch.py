@@ -157,6 +157,7 @@ async def test_batch_writes_traces_and_skips_finished_episodes_on_resume(config,
     assert len(episodes) == 2 and all(e.episode_id.endswith("__a1") for e in episodes)
     manifest = json.loads((config.runs_dir / "r1" / "manifest.json").read_text(encoding="utf-8"))
     assert "haiku-5.5__baseline" in manifest["entries"]
+    assert (config.runs_dir / "r1" / "started.jsonl.lock").exists()  # parallel lanes share started.jsonl
 
     fake = FakeOpenRouter()
     summary = await batch(config, fake, open_session)

@@ -98,6 +98,9 @@ A later run refuses to start if any of those settings changed (except the git co
 Several commands can run against one run ID at the same time, e.g. the full run's lanes (`docs/full-run.md`).
 - **The lock:** each command reads and writes `manifest.json` while holding `manifest.lock`, so no command overwrites another's entry.
 - **A leftover lock:** a command killed in the middle of that brief write leaves `manifest.lock` behind. The next command waits 30 s, then stops and names the file. Delete it if no run is active.
+- **Shared logs:** `started.jsonl`, `errors.jsonl` and `llm_usage.jsonl` are shared too. Each append holds an OS lock on a companion `.lock` file (`toolharness/locked_append.py`). Those `.lock` files stay in the run folder; leave them.
+  - **Why:** Windows appends by moving to the end of the file and then writing, so two processes could write at the same spot.
+  - **What happened before the fix:** in `full-1`'s first hour, a few `llm_usage.jsonl` rows were overwritten this way. `run_full.py status` skips and counts unreadable rows.
 
 ## Things to know
 - **`is_error=true` doesn't always mean an injected hard failure.** A wrong-typed or missing tool argument also comes back from the server as an error result.

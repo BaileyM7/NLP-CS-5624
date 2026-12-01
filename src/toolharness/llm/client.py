@@ -18,6 +18,7 @@ from dotenv import load_dotenv
 from openai import APIConnectionError, APIStatusError, AsyncOpenAI
 from pydantic import BaseModel
 
+from ..locked_append import append_line
 from .models import ModelSpec, get_model
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1"
@@ -269,6 +270,5 @@ class OpenRouterClient:
             "attempts": result.attempts,
             "finish_reason": result.finish_reason,
         }
-        self.usage_log.parent.mkdir(parents=True, exist_ok=True)
-        with self.usage_log.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(row) + "\n")
+        # Parallel lanes of one run share this log, so the append is locked
+        append_line(self.usage_log, json.dumps(row))

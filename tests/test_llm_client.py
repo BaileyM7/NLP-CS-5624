@@ -236,6 +236,7 @@ async def test_every_call_is_written_to_the_usage_log(tmp_path):
     assert [row["tag"] for row in rows] == ["agent", "verifier"]
     assert rows[0]["cost_usd"] == 0.0012
     assert rows[0]["model"] == "haiku-5.5"
+    assert (tmp_path / "usage.jsonl.lock").exists()  # parallel lanes share this log, so appends are locked
 
 
 def test_missing_api_key_is_a_clear_error(monkeypatch):

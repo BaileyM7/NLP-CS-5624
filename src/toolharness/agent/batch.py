@@ -34,6 +34,7 @@ from ..harness.session import HarnessSession
 from ..harness.verifier import VerifierSession, verifier_settings
 from ..llm.client import AccountError, OpenRouterClient
 from ..llm.models import get_model
+from ..locked_append import append_line
 from .prompts import FINAL_TURN_MESSAGE, THOUGHT_DESCRIPTION, system_prompt
 from .runner import REASONING, Budget, run_episode
 from .session import HttpToolSession, ToolSession
@@ -218,8 +219,8 @@ def check_manifest(path: Path, entry: dict) -> None:
 
 
 def append_row(path: Path, row: dict) -> None:
-    with Path(path).open("a", encoding="utf-8", newline="\n") as stream:
-        stream.write(json.dumps(row) + "\n")
+    # started.jsonl and errors.jsonl are shared by every lane of a run, so the append is locked
+    append_line(path, json.dumps(row))
 
 
 def read_progress(trace_path: Path, started_path: Path, id_prefix: str) -> tuple[set[str], Counter]:

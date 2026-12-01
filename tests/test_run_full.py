@@ -150,6 +150,13 @@ def test_status_report_has_a_row_per_lane_job_and_the_total_spent(status_module,
     assert "- opus-5.5 baseline: 30 left" in report  # many left: a count, no IDs
 
 
+def test_status_report_skips_and_counts_unreadable_usage_rows(status_module, tmp_path):
+    run_dir = write_run(tmp_path / "full-1", [])
+    (run_dir / "llm_usage.jsonl").write_text('{"cost_usd": 0.5}\ntool_calls"}\n{"cost_usd": 0.25}\n', encoding="utf-8")
+    report = status_module.status_report(run_dir)
+    assert "$0.75" in report and "1 unreadable row skipped" in report
+
+
 def test_status_report_names_the_last_few_missing_scenarios(status_module, tmp_path):
     scenarios = [s for s in read_scenarios(SAMPLE_FILE)]
     done = [make_episode("opus-5.5", "baseline", "hotpotqa", s.fault_type.value, scenario=s.question_id, run="full-1") for s in scenarios[1:]]
