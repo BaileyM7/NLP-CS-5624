@@ -14,8 +14,11 @@ import dataclasses
 import datetime as dt
 import hashlib
 import json
+import os
 import subprocess
+import time
 from collections import Counter
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -29,13 +32,14 @@ from ..eval.trace import read_jsonl as read_episodes
 from ..harness.checks import HARNESS_CHECKS, HARNESS_CONDITIONS, harness_settings
 from ..harness.session import HarnessSession
 from ..harness.verifier import VerifierSession, verifier_settings
-from ..llm.client import OpenRouterClient
+from ..llm.client import AccountError, OpenRouterClient
 from ..llm.models import get_model
 from .prompts import FINAL_TURN_MESSAGE, THOUGHT_DESCRIPTION, system_prompt
 from .runner import REASONING, Budget, run_episode
 from .session import HttpToolSession, ToolSession
 
 DEFAULT_SERVER_URL = "http://127.0.0.1:8765/mcp"
+MANIFEST_LOCK_TIMEOUT_S = 30.0
 
 # Manifest fields that define the experiment; a resumed run must match them exactly
 EXPERIMENT_FIELDS = (
@@ -170,18 +174,41 @@ def manifest_entry(config: BatchConfig) -> dict:
     }
 
 
-def check_manifest(path: Path, entry: dict) -> None:
-    """Record the entry on first use; on later runs, refuse if any experiment field changed."""
-    path = Path(path)
-    data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"entries": {}}
-    key = f"{entry['model']}__{entry['condition']}"
-    existing = data["entries"].get(key)
+@contextmanager
+def file_lock(path: Path, timeout_s: float):
+    """Hold `path` as a lock file while the block runs; wait for up to timeout_s if another process holds it."""
+    deadline = time.monotonic() + timeout_s
+    while True:
+        try:
+            handle = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            break
+        except FileExistsError:
+            if time.monotonic() > deadline:
+                raise TimeoutError(f"{path} is still locked after {timeout_s} s; delete it if no run is active")
+            time.sleep(0.1)
+    try:
+        yield
+    finally:
+        os.close(handle)
+        os.remove(path)
 
-    if existing is None:
-        data["entries"][key] = entry
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-        return
+
+def check_manifest(path: Path, entry: dict) -> None:
+    """Record the entry on first use; on later runs, refuse if any experiment field changed.
+
+    Parallel lanes share one manifest, so the read and write happen under manifest.lock.
+    """
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with file_lock(path.with_suffix(".lock"), MANIFEST_LOCK_TIMEOUT_S):
+        data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"entries": {}}
+        key = f"{entry['model']}__{entry['condition']}"
+        existing = data["entries"].get(key)
+
+        if existing is None:
+            data["entries"][key] = entry
+            path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+            return
 
     differing = [name for name in EXPERIMENT_FIELDS if existing.get(name) != entry.get(name)]
     if differing:
@@ -255,10 +282,14 @@ async def run_batch(
     to_run = [scenario for scenario in selected if scenario.scenario_id not in done]
     summary = BatchSummary(skipped=len(selected) - len(to_run))
     semaphore = asyncio.Semaphore(config.concurrency)
+    account_errors: list[AccountError] = []  # once OpenRouter refuses the account, every later episode would fail too
 
     # File writes below are synchronous, so concurrent episodes can't interleave them
     async def run_one(scenario: Scenario) -> None:
         async with semaphore:
+            if account_errors:
+                return  # left for a rerun once the account is topped up
+
             # A new attempt number for every start, so an interrupted episode never reuses its ID
             started[scenario.scenario_id] += 1
             attempt = started[scenario.scenario_id]
@@ -280,6 +311,8 @@ async def run_batch(
                 row = {"episode_id": episode_id, "scenario_id": scenario.scenario_id, "attempt": attempt, "error": message}
                 append_row(errors_path, row)
                 summary.errored += 1
+                if isinstance(error, AccountError):
+                    account_errors.append(error)
                 return
 
             append_jsonl(episode, trace_path)
@@ -289,4 +322,6 @@ async def run_batch(
             summary.verifier_cost_usd += episode.totals.verifier_cost_usd
 
     await asyncio.gather(*(run_one(scenario) for scenario in to_run))
+    if account_errors:
+        raise account_errors[0]
     return summary

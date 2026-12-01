@@ -16,7 +16,7 @@ from typing import get_args
 
 from ..data.scenario import Dataset, FaultType
 from ..eval.trace import Condition
-from ..llm.client import LLMError, OpenRouterClient
+from ..llm.client import AccountError, LLMError, OpenRouterClient
 from ..llm.models import MODELS
 from .batch import (
     DEFAULT_SERVER_URL,
@@ -93,6 +93,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     try:
         summary = asyncio.run(run(config))
+    except AccountError as error:
+        print(f"OpenRouter refused the account ({error}). Top up or raise the key's limit, then rerun the same command.")
+        return 2
     except (ManifestMismatch, LLMError) as error:
         print(error)
         return 2

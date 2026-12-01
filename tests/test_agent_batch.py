@@ -2,11 +2,14 @@
 import argparse
 import dataclasses
 import json
+import threading
+import time
 
 import pytest
 from fakes import SAMPLE_FILE, FakeOpenRouter, answer_reply, free_port, make_client, tool_reply
 
 import toolharness.agent.__main__ as cli
+import toolharness.agent.batch as batch_module
 from toolharness.agent.__main__ import main, parse_skip
 from toolharness.agent.batch import (
     BatchConfig,
@@ -24,6 +27,7 @@ from toolharness.agent.session import InMemoryToolSession
 from toolharness.data.scenario import FaultType
 from toolharness.eval.trace import read_jsonl, trace_filename
 from toolharness.harness.checks import HARNESS_CHECKS, harness_settings
+from toolharness.llm.client import AccountError
 from toolharness.mcp_server.registry import EpisodeRegistry
 from toolharness.mcp_server.server import build_server
 
@@ -117,6 +121,18 @@ def test_command_line_uses_the_model_default_unless_concurrency_is_given(monkeyp
     assert seen == [1, 4, 3]
 
 
+def test_command_line_says_how_to_resume_after_an_account_error(monkeypatch, capsys):
+    async def out_of_credits(config):
+        raise AccountError("openai/gpt-6-luna: HTTP 402: Insufficient credits")
+
+    monkeypatch.setattr(cli, "check_server", lambda url: True)
+    monkeypatch.setattr(cli, "run", out_of_credits)
+    argv = ["--run-id", "r", "--model", "gpt-6-luna", "--condition", "baseline", "--scenarios", str(SAMPLE_FILE)]
+    assert main(argv) == 2
+    out = capsys.readouterr().out
+    assert "HTTP 402" in out and "rerun the same command" in out
+
+
 @pytest.mark.anyio
 async def test_batch_skips_the_chosen_dataset_and_fault(config, open_session):
     config = dataclasses.replace(config, faults=[FaultType.NONE, FaultType.CONTRADICTION], skip=[("hotpotqa", FaultType.CONTRADICTION)])
@@ -205,6 +221,20 @@ async def test_an_unexpected_error_in_one_episode_does_not_stop_the_batch(config
 
 
 @pytest.mark.anyio
+async def test_an_account_error_stops_the_batch_without_starting_the_rest(config, open_session):
+    config.questions = 2  # 4 scenarios
+    fake = FakeOpenRouter((402, {"error": {"message": "Insufficient credits"}}), *[ANSWER] * 3)
+    with pytest.raises(AccountError, match="HTTP 402"):
+        await batch(config, fake, open_session)
+
+    # Only the episode that hit the error was started and recorded; the rest wait for a rerun
+    run_dir = config.runs_dir / "r1"
+    assert len(read_rows(run_dir / "started.jsonl")) == 1
+    assert len(read_rows(run_dir / "errors.jsonl")) == 1
+    assert len(fake.requests) == 1
+
+
+@pytest.mark.anyio
 async def test_questions_limit_applies_to_each_scenario_file(config, open_session, sample_scenarios, tmp_path):
     # A second file whose questions are copies of the sample's under new IDs
     second = tmp_path / "second.jsonl"
@@ -257,6 +287,29 @@ def test_manifest_accepts_the_same_scenario_file_under_another_path(config, tmp_
     copy.write_bytes(SAMPLE_FILE.read_bytes() + b"\n")
     with pytest.raises(ManifestMismatch, match="scenario_hashes"):
         check_manifest(path, manifest_entry(config))
+
+
+def test_manifest_waits_while_another_process_holds_the_lock(config, tmp_path):
+    path = tmp_path / "manifest.json"
+    lock = tmp_path / "manifest.lock"
+    lock.write_text("", encoding="utf-8")  # another lane is mid-write
+
+    writer = threading.Thread(target=check_manifest, args=(path, manifest_entry(config)))
+    writer.start()
+    time.sleep(0.3)
+    assert not path.exists()  # still waiting for the lock
+
+    lock.unlink()
+    writer.join(timeout=5)
+    assert "haiku-5.5__baseline" in json.loads(path.read_text(encoding="utf-8"))["entries"]
+    assert not lock.exists()
+
+
+def test_a_lock_left_behind_gives_a_clear_error(config, tmp_path, monkeypatch):
+    monkeypatch.setattr(batch_module, "MANIFEST_LOCK_TIMEOUT_S", 0.2)
+    (tmp_path / "manifest.lock").write_text("", encoding="utf-8")
+    with pytest.raises(TimeoutError, match="manifest.lock"):
+        check_manifest(tmp_path / "manifest.json", manifest_entry(config))
 
 
 # Command line

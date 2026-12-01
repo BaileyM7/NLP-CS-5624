@@ -10,7 +10,15 @@ from mcp import Client
 from toolharness.app.mock_app import MockApp
 from toolharness.data.scenario import FaultType
 from toolharness.llm import client as client_module
-from toolharness.llm.client import MAX_DELAY_S, LLMError, OpenRouterClient, ToolCallRequest, tools_from_mcp
+from toolharness.llm.client import (
+    MAX_ATTEMPTS,
+    MAX_DELAY_S,
+    AccountError,
+    LLMError,
+    OpenRouterClient,
+    ToolCallRequest,
+    tools_from_mcp,
+)
 from toolharness.llm.models import FACT_EDIT_MODEL, JUDGE_MODEL, MAIN_RUN_DATASETS, MAIN_RUN_MODELS, MODELS, VERIFIER_MODEL, get_model
 from toolharness.mcp_server.registry import EpisodeRegistry
 from toolharness.mcp_server.server import build_server
@@ -164,6 +172,31 @@ async def test_bad_requests_are_not_retried():
         with pytest.raises(LLMError, match="HTTP 400"):
             await llm.chat("gpt-6-luna", MESSAGES)
     assert len(fake.requests) == 1
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("status", [401, 402])
+async def test_account_errors_are_not_retried_and_have_their_own_type(status):
+    fake = FakeOpenRouter((status, {"error": {"message": "Insufficient credits"}}))
+    async with make_client(fake) as llm:
+        with pytest.raises(AccountError, match=f"HTTP {status}"):
+            await llm.chat("gpt-6-luna", MESSAGES)
+    assert len(fake.requests) == 1
+
+
+@pytest.mark.anyio
+async def test_a_moderation_refusal_is_not_an_account_error():
+    fake = FakeOpenRouter((403, {"error": {"message": "input was flagged"}}))
+    async with make_client(fake) as llm:
+        with pytest.raises(LLMError) as raised:
+            await llm.chat("gpt-6-luna", MESSAGES)
+    assert not isinstance(raised.value, AccountError)
+
+
+def test_retries_outlast_a_per_minute_rate_limit():
+    # 8 attempts with waits capped at 60 s: about 2 minutes of backoff before giving up
+    assert MAX_ATTEMPTS == 8
+    assert MAX_DELAY_S == 60.0
 
 
 @pytest.mark.anyio
