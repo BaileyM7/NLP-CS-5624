@@ -44,11 +44,24 @@ The code also rejects replies that break the spec's rules, such as a detection b
 ```bash
 python -m toolharness.eval.judge agree --run-id pilot-2      # check against the hand labels first (~$0.75)
 python -m toolharness.eval.judge run --run-id full-1         # then judge a whole run
+python -m toolharness.eval.metrics --run-id full-1           # judge any remaining episodes and write results/metrics.csv
 ```
-- **Resuming:** both commands skip episodes that already have a verdict, so rerunning picks up new or failed ones.
+- **Resuming:** the run and metrics commands skip episodes that already have a verdict, so rerunning picks up new or failed ones.
 - **Concurrency:** `--concurrency` defaults to 3.
 - **Don't run the judge during Opus agent runs.** The judge is Opus too, and they share Opus's rate limit.
 - **Out of credits:** the judge stops the same way the agent runner does. Top up and rerun.
+
+## Aggregate metrics
+Run `python -m toolharness.eval.metrics --run-id full-1` to judge any remaining episodes and write
+`results/metrics.csv`. The command fails rather than exporting incomplete results.
+
+The CSV has one row per model, dataset, fault type, condition, and metric, plus a headline row. It reports answer
+accuracy (including HotpotQA EM/F1), detection rate and latency, recovery success, false-alarm rate, fault outcomes,
+and costs. Metrics include bootstrap 95% confidence intervals and comparisons with `baseline`.
+
+Detection latency is averaged over injected episodes where detection occurred. False-alarm rate is the share of all
+episodes with one or more false-alarm turns. The headline is the average reduction in detection turns for `harness`
+versus `baseline`; positive values mean faster detection with the harness.
 
 ## What it writes (`runs/<run-id>/judge/`)
 | File | Contents |
