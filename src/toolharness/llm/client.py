@@ -18,18 +18,24 @@ from dotenv import load_dotenv
 from openai import APIConnectionError, APIStatusError, AsyncOpenAI
 from pydantic import BaseModel
 
+from ..locked_append import append_line
 from .models import ModelSpec, get_model
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1"
 RETRY_STATUS = {408, 409, 429, 500, 502, 503, 504}  # transport errors, never counted as tool failures
-MAX_ATTEMPTS = 5
+ACCOUNT_STATUS = {401, 402}  # a bad key, or no credits left on the account or the key
+MAX_ATTEMPTS = 8  # with waits capped at MAX_DELAY_S, about 2 minutes of backoff: longer than a per-minute rate limit
 BASE_DELAY_S = 1.0
-MAX_DELAY_S = 30.0
+MAX_DELAY_S = 60.0
 TIMEOUT_S = 300.0
 
 
 class LLMError(RuntimeError):
     """A model call that failed after every retry, or with an error that retrying won't fix."""
+
+
+class AccountError(LLMError):
+    """OpenRouter refused the account itself (bad key or no credits), so every later call would fail too."""
 
 
 class Usage(BaseModel):
@@ -224,6 +230,8 @@ class OpenRouterClient:
                 reason = f"{type(error).__name__}: {error}"
             except APIStatusError as error:
                 detail = provider_detail(error.body)
+                if error.status_code in ACCOUNT_STATUS:
+                    raise AccountError(f"{request['model']}: HTTP {error.status_code}: {error.message}{detail}") from error
                 if error.status_code not in RETRY_STATUS:
                     raise LLMError(f"{request['model']}: HTTP {error.status_code}: {error.message}{detail}") from error
                 reason = f"HTTP {error.status_code}{detail}"
@@ -262,6 +270,5 @@ class OpenRouterClient:
             "attempts": result.attempts,
             "finish_reason": result.finish_reason,
         }
-        self.usage_log.parent.mkdir(parents=True, exist_ok=True)
-        with self.usage_log.open("a", encoding="utf-8") as f:
-            f.write(json.dumps(row) + "\n")
+        # Parallel lanes of one run share this log, so the append is locked
+        append_line(self.usage_log, json.dumps(row))

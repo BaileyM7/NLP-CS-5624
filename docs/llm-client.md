@@ -48,8 +48,10 @@ Plus `result.latency_ms` (the successful attempt only) and `result.attempts`. Wi
 For the trace (`eval/trace.py`), the usage maps one to one: `TokenUsage(input_tokens=u.input_tokens, output_tokens=u.output_tokens, total_tokens=u.input_tokens + u.output_tokens)` and `cost_usd=u.cost_usd`.
 
 ## Retries
-- **Retried with exponential backoff** (up to 5 attempts, honoring `Retry-After`): 408/409/429/5xx, connection errors and timeouts, OpenRouter's "200 with no choices" error replies, and replies that end with `finish_reason="error"` (the provider failed mid-reply). These are transport errors and never count as tool failures.
-- **Raised as `LLMError`:** any other error, such as a 400 for a too-long context, or giving up after the last attempt.
+- **Retried with exponential backoff** (up to 8 attempts, waits capped at 60 s, honoring `Retry-After`): 408/409/429/5xx, connection errors and timeouts, OpenRouter's "200 with no choices" error replies, and replies that end with `finish_reason="error"` (the provider failed mid-reply). These are transport errors and never count as tool failures.
+  - **Why 8 attempts:** together the waits come to about 2 minutes, longer than a per-minute rate limit. With 5 attempts (about 15 s), every failed attempt in `pilot-2` was a 429 that gave up too early.
+- **Raised as `AccountError` (a kind of `LLMError`), never retried:** 401 (bad key) and 402 (no credits left on the account, or the key's own spending limit reached). Every later call would fail too, so the batch runner stops starting episodes when it sees one.
+- **Raised as `LLMError`:** any other error, such as a 400 for a too-long context, a 403 moderation refusal, or giving up after the last attempt.
 
 ## Things to know
 - **None of the six models accepts `temperature`.** OpenRouter drops it, so there is no temperature-0 setting for the judge (#23). The spec's "freeze decoding settings" can only cover `reasoning` and `max_tokens`, so plan for run-to-run variance.

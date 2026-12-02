@@ -99,6 +99,26 @@ def exact_match(prediction: str | None, gold: str) -> bool:
     return prediction is not None and normalize_answer(prediction) == normalize_answer(gold)
 
 
+def token_f1(prediction: str | None, gold: str) -> float:
+    """HotpotQA's token F1 between the normalized answers; 0 with no answer."""
+    if prediction is None:
+        return 0.0
+    predicted = normalize_answer(prediction)
+    expected = normalize_answer(gold)
+    # The official script: a yes/no answer scores only when it matches exactly
+    if predicted != expected and (predicted in ("yes", "no", "noanswer") or expected in ("yes", "no", "noanswer")):
+        return 0.0
+
+    predicted_tokens = predicted.split()
+    expected_tokens = expected.split()
+    same = sum((Counter(predicted_tokens) & Counter(expected_tokens)).values())
+    if same == 0:
+        return 0.0
+    precision = same / len(predicted_tokens)
+    recall = same / len(expected_tokens)
+    return 2 * precision * recall / (precision + recall)
+
+
 # Costs and the projection
 
 def mean_costs(episodes: list[Episode]) -> dict[tuple[str, str, str], float]:

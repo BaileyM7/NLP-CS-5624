@@ -26,7 +26,7 @@ python -m toolharness.agent --run-id pilot-1 --model haiku-5.5 --condition basel
 |---|---|
 | `traces/<model>__<condition>.jsonl` | finished episodes, one per line |
 | `started.jsonl` | one row per episode attempt, written before it runs |
-| `errors.jsonl` | failed attempts (API errors after retries, tool server down, any unexpected error), each with its error type and message; one failure never stops the rest of the batch |
+| `errors.jsonl` | failed attempts (API errors after retries, tool server down, any unexpected error), each with its error type and message; one failure never stops the rest of the batch, except an `AccountError` (see below) |
 | `llm_usage.jsonl` | one row per model call (tokens, cost, latency) |
 | `manifest.json` | what each model/condition pair was run with |
 | `ground_truth.jsonl` | written by the tool server (`--gt-log`), never by the runner |
@@ -78,6 +78,10 @@ Episode IDs look like `<run-id>__<model>__<condition>__<scenario-id>__s<seed>__a
   - It skips scenarios that already have a finished episode.
   - It reruns the rest under the next attempt number. That includes failed episodes and ones interrupted with Ctrl-C.
   - Failed attempts never appear in the trace file.
+- **Out of credits:** when OpenRouter refuses the account (HTTP 401 or 402, an `AccountError`), the batch starts no new episodes.
+  - Episodes already running finish or fail as usual.
+  - The command exits with code 2 and says to top up, or raise the key's limit, and rerun.
+  - The episodes it didn't start get no rows in `started.jsonl` or `errors.jsonl`, so the failed-attempt count stays honest.
 
 ## Manifest
 The first run of a model/condition pair records its settings in `manifest.json`:
@@ -90,6 +94,13 @@ The first run of a model/condition pair records its settings in `manifest.json`:
 - the git commit and whether the tree had uncommitted changes
 
 A later run refuses to start if any of those settings changed (except the git commit and the time), so one run never mixes experiment settings. Use a new `--run-id` instead.
+
+Several commands can run against one run ID at the same time, e.g. the full run's lanes (`docs/full-run.md`).
+- **The lock:** each command reads and writes `manifest.json` while holding `manifest.lock`, so no command overwrites another's entry.
+- **A leftover lock:** a command killed in the middle of that brief write leaves `manifest.lock` behind. The next command waits 30 s, then stops and names the file. Delete it if no run is active.
+- **Shared logs:** `started.jsonl`, `errors.jsonl` and `llm_usage.jsonl` are shared too. Each append holds an OS lock on a companion `.lock` file (`toolharness/locked_append.py`). Those `.lock` files stay in the run folder; leave them.
+  - **Why:** Windows appends by moving to the end of the file and then writing, so two processes could write at the same spot.
+  - **What happened before the fix:** in `full-1`'s first hour, a few `llm_usage.jsonl` rows were overwritten this way. `run_full.py status` skips and counts unreadable rows.
 
 ## Things to know
 - **`is_error=true` doesn't always mean an injected hard failure.** A wrong-typed or missing tool argument also comes back from the server as an error result.
