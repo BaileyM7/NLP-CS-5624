@@ -15,6 +15,9 @@ data/edits/*longseal*
 # Model runs / outputs
 runs/
 
+# Shared run archives, e.g. full-1.tar.xz: they hold LongSeal text
+*.tar.xz
+
 # Byte-compiled / cache files
 __pycache__/
 *.pyc

@@ -72,6 +72,23 @@ python scripts/run_full.py status
   - **Out of credits (HTTP 402):** top up, or raise the key's limit, then rerun.
   - **Tool server down:** restart it with the same `--gt-log`, which appends, then rerun the lanes.
 
+## How `full-1` went (Nov 30–Dec 1)
+All 5,700 episodes finished. There were 3 failed attempts, all out-of-credit refusals (HTTP 402), and each was rerun and finished. No call ever failed on a rate limit.
+
+| Lane | Time (first call to last) | Cost (agents + verifier) | Projected |
+|---|---|---|---|
+| `haiku` | 6.0 h, including credit stalls | $17.60 | ~$12 |
+| `opus` | 4.9 h | $54.25 | ~$58 |
+| `luna` | 17.8 h, including credit stalls | $16.67 | ~$10 |
+
+- **Total:** $88.52 for the finished episodes.
+- **Why the cheap lanes cost more than projected:** the Sol verifier on LongSeal cost about $0.06–0.07 per episode.
+- **Luna's last 174 llm_verifier episodes ran 2 at a time** (`--concurrency 2`). They finished in about 2 hours, against a projected 7–9 hours at 1 at a time. There were no rate-limit retries, so the default of 1 at a time is more cautious than it needs to be.
+- **Credit stalls:**
+  - **What happened:** OpenRouter refused requests with a 402 while the balance was still about $5.70, above the $5 auto top-up trigger, because requests in flight reserve credit. Every lane stopped, nothing spent the balance below $5, and the top-up never fired.
+  - **What fixed it:** running one process at a time until the balance fell below $5. Once, the top-up didn't fire even then, and the balance was topped up by hand.
+  - **Next time:** set the auto top-up trigger to about $20.
+
 ## Summaries for the issues
 - **`status`** gives each issue's "episodes run, failures, total cost":
   - the `baseline` rows for #16
@@ -81,9 +98,11 @@ python scripts/run_full.py status
 - **Accuracy, detection and recovery** come from the judge (#23), not from these runs.
 
 ## Where the logs live
-- **Local only.** `runs/full-1/` is gitignored and holds about 60–75 MB of traces, ground truth and usage logs. It can never go in the public repo: LongSeal traces quote benchmark text.
-- **The team copy** is a zip shared privately, e.g. on Google Drive:
+- **Local only.** `runs/full-1/` is gitignored and holds about 97 MB of traces, ground truth and usage logs. It can never go in the public repo: LongSeal traces quote benchmark text.
+- **The team copy** is a `.tar.xz` shared privately, e.g. in a Discord DM or on Google Drive. It's about 5 MB, against about 11 MB as a `.zip`, which is over Discord's 10 MB limit. `*.tar.xz` is gitignored, so it can sit in the repo folder:
   ```powershell
-  Compress-Archive -Path runs/full-1 -DestinationPath full-1.zip
+  tar -cJf full-1.tar.xz -C runs full-1                 # make it, from the repo folder
+  New-Item -ItemType Directory -Force runs | Out-Null   # unpack it into runs/full-1/, from the repo folder
+  tar -xf full-1.tar.xz -C runs
   ```
 - **On GitHub:** only summary numbers go there.
