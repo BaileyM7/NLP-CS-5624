@@ -98,13 +98,23 @@ The judge was checked on `pilot-2`'s 30 labeled episodes:
 - **Opus also judges its own episodes** (Opus is an agent on HotpotQA): a self-preference risk.
 - **Item 1 flipped** between versions 2 and 3 with the same prompt, which shows the run-to-run variance above.
 
-## Cost and time
-Measured on `pilot-2`:
+## Spot-check on `full-1` (Dec 1)
+A reviewer (Claude, a separate session) graded 25 `full-1` episodes from the traces before reading the judge's verdicts:
+- **Sample:** 5 per condition, with 4 where the fault fired and 1 clean in each, across all three models.
+- **Result:** 122 of 125 fields agree. There were no clear disagreements, and 3 fields were borderline.
+- **Answers and reliance:** `answer_correct` and `relied_on_corrupted` agree on all 25.
+- **Warnings and turns:** `_harness` and `_verifier` warnings the agent ignored were never counted as detection. No detection turn was off by one.
 
-| Dataset | Judge cost per episode |
-|---|---|
-| HotpotQA | $0.016 |
-| LongSeal | $0.042 |
+**Caveat: the judge may overcount detection when a fault leaves the response empty** (malformed, and sometimes hard_failure). It sometimes counts "the article didn't have that fact" as detection, but that wording is excluded from false alarms. In one sampled malformed episode, the agent said only that a fact "wasn't available in the article text" and searched again; the judge marked it detected. So detection rates for those faults may be slightly high. The prompt is unchanged, because a change would mean judging every episode again.
+
+**Guard:** a reply with a detection turn at or before the corrupted turn is rejected and logged in `judge/errors.jsonl`, not saved. That happened once in `full-1`'s 5,700 episodes, and the rerun judged that episode cleanly.
+
+## Cost and time
+| Dataset | Judge cost per episode, `pilot-2` | Judge cost per episode, `full-1` |
+|---|---|---|
+| HotpotQA | $0.016 | $0.016 |
+| LongSeal | $0.042 | $0.041 |
 
 - **Time:** a behavior call takes about 3.5 s and an answer call about 2 s.
-- **`full-1`:** about 5,700 episodes, about $130 in total, and about 2–3 hours at 3 at once.
+- **`full-1`:** 5,700 episodes for $129.44 in total.
+- **Out of credits with money left:** OpenRouter reserves credit for requests in flight. It can refuse with HTTP 402 ("would exceed your available credits given your current in-flight requests") while the balance is still a few dollars. In `full-1` that happened at $7.99 with 3 at once. Rerunning with `--concurrency 1` finished the last 69 episodes.
