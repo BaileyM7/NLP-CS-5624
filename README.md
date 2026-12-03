@@ -44,6 +44,10 @@ The placeholder test should pass, confirming the package installs correctly.
 - [Agent runner](docs/agent-runner.md): running episodes and batches, budget rules, the thought argument, run files.
 - [Harness](docs/harness.md): the harness layer, the `_harness` line and its checks.
 - [Pilot](docs/pilot.md): running the pilot stages, the report and cost projection, and hand labeling.
+- [Run overview](docs/run-overview.md): brief summary of the completed `full-1` results.
+- [Attribution analysis](docs/attribution-analysis.md): proxy versus agent contribution metrics and CSV definitions.
+
+Regenerate the offline proxy/agent attribution metrics with `.venv/bin/python scripts/analyze_attribution.py`; it writes `results/attribution.csv` from the run traces, injector ground truth, and judge verdicts.
 
 ## Project layout
 
