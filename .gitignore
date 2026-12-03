@@ -22,3 +22,6 @@ runs/
 __pycache__/
 *.pyc
 *.egg-info/
+
+# Explicit ignore folder for extraneous files
+ignore/
