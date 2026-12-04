@@ -94,7 +94,7 @@ All 5,700 episodes finished. There were 3 failed attempts, all out-of-credit ref
   - the `baseline` rows for #16
   - the `harness` rows for #22
   - the `verify_prompt`, `llm_verifier` and `flags_only` rows for #30
-- **Write the report:** `python -m toolharness.eval.pilot_report --run-id full-1 > runs/full-1/report.md`. It adds fault injection, harness flags, verifier verdicts and reflection. Its cost projection is only meaningful for a pilot.
+- **Write the report:** `python -m toolharness.eval.pilot_report --run-id full-1 > runs/full-1/report.md`. It includes per-condition overhead alongside judged detection and correctness gains, as well as fault injection, harness flags, verifier verdicts and reflection. Its cost projection is only meaningful for a pilot.
 - **Accuracy, detection and recovery** come from the judge (#23), not from these runs.
 
 ## Where the logs live
