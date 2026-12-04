@@ -166,8 +166,13 @@ def analyze(run_dir: Path) -> list[dict[str, Any]]:
         flat_calls = [call for turn in episode["turns"] for call in turn["tool_calls"]]
         aligned_gt = align_ground_truth(flat_calls, gt)
         for turn_idx, indexed_calls in calls_by_turn.items():
-            flagged_clean = any(bool(call["harness_flags"]) and not aligned_gt.get(i, {}).get("corrupted", False)
-                                for i, call in indexed_calls)
+            flagged_clean = any(
+                bool(call["harness_flags"])
+                and i in aligned_gt
+                and not aligned_gt[i].get("corrupted", False)
+                and not call["is_error"]
+                for i, call in indexed_calls
+            )
             if not flagged_clean:
                 continue
             cell = over_reliance[key]["clean_flagged"]
@@ -250,7 +255,7 @@ def main() -> None:
     rows = analyze(args.runs_dir / args.run_id)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("w", encoding="utf-8", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=FIELDS)
+        writer = csv.DictWriter(stream, fieldnames=FIELDS, lineterminator="\r\n")
         writer.writeheader()
         writer.writerows(rows)
     print(f"Wrote {len(rows)} metric rows to {args.output}")
