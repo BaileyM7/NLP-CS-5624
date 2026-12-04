@@ -46,8 +46,7 @@ The placeholder test should pass, confirming the package installs correctly.
 - [Pilot](docs/pilot.md): running the pilot stages, the report and cost projection, and hand labeling.
 - [Run overview](docs/run-overview.md): brief summary of the completed `full-1` results.
 - [Attribution analysis](docs/attribution-analysis.md): proxy versus agent contribution metrics and CSV definitions.
-
-Regenerate the offline proxy/agent attribution metrics with `.venv/bin/python scripts/analyze_attribution.py`; it writes `results/attribution.csv` from the run traces, injector ground truth, and judge verdicts.
+- [Overhead analysis](docs/overhead-analysis.md): per-condition tokens, cost, latency, and detection gains.
 
 ## Project layout
 

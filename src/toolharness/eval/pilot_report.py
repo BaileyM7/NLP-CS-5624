@@ -20,6 +20,7 @@ from ..data.scenario import FaultType
 from ..harness.checks import HARNESS_CONDITIONS
 from ..injector.ground_truth import EpisodeSummary, summarize_gt
 from ..llm.models import MAIN_RUN_DATASETS, MAIN_RUN_MODELS, MODELS, VERIFIER_MODEL
+from .overhead import overhead_markdown_table, overhead_rows
 from .trace import Episode, read_jsonl
 
 CHEAP_MODELS = ("haiku-5.5", "gpt-6-luna")  # run on every condition and both datasets, so their ratios scale the rest
@@ -39,6 +40,7 @@ class RunData:
     gt: dict[str, EpisodeSummary]
     gt_rows: dict[str, list[dict]]  # raw ground-truth rows, by episode ID
     errors: list[dict]  # failed attempts from errors.jsonl
+    verdicts: dict[str, dict]  # judged outcomes keyed by episode ID
     gt_path: Path  # where the tool server's ground-truth log should be
     gt_found: bool  # False when that file doesn't exist
 
@@ -63,7 +65,8 @@ def load_run(run_dir) -> RunData:
     for row in read_rows(gt_path):
         gt_rows[row["episode_id"]].append(row)
     gt = summarize_gt(gt_path) if gt_path.exists() else {}
-    return RunData(episodes, gt, dict(gt_rows), read_rows(run_dir / "errors.jsonl"), gt_path, gt_path.exists())
+    verdicts = {row["episode_id"]: row for row in read_rows(run_dir / "judge" / "verdicts.jsonl")}
+    return RunData(episodes, gt, dict(gt_rows), read_rows(run_dir / "errors.jsonl"), verdicts, gt_path, gt_path.exists())
 
 
 def ground_truth_warnings(data: RunData) -> list[str]:
@@ -519,6 +522,7 @@ def report(data: RunData) -> str:
         sections.append("## Warnings\n" + "\n".join(f"- {warning}" for warning in warnings))
     sections += [
         episode_table(data),
+        overhead_markdown_table(overhead_rows(data.episodes, data.verdicts)),
         injection_table(data),
         flag_table(data),
         verifier_table(data),
