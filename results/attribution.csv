@@ -249,7 +249,7 @@ over_reliance,haiku-5.5,hotpotqa,stale,agent_false_alarm_turn_given_proxy_clean_
 over_reliance,haiku-5.5,hotpotqa,stale,agent_ignores_correct_fault_flag,harness,,11,45,0.24444444444444444
 over_reliance,haiku-5.5,longseal,hard_failure,agent_false_alarm_turn_given_proxy_clean_flag_turn,harness,,0,42,0.0
 over_reliance,haiku-5.5,longseal,hard_failure,agent_ignores_correct_fault_flag,harness,,0,22,0.0
-over_reliance,haiku-5.5,longseal,malformed,agent_false_alarm_turn_given_proxy_clean_flag_turn,harness,,0,42,0.0
+over_reliance,haiku-5.5,longseal,malformed,agent_false_alarm_turn_given_proxy_clean_flag_turn,harness,,0,41,0.0
 over_reliance,haiku-5.5,longseal,malformed,agent_ignores_correct_fault_flag,harness,,1,20,0.05
 over_reliance,haiku-5.5,longseal,none,agent_false_alarm_turn_given_proxy_clean_flag_turn,harness,,0,38,0.0
 over_reliance,haiku-5.5,longseal,none,agent_ignores_correct_fault_flag,harness,,0,0,

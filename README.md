@@ -48,6 +48,16 @@ The placeholder test should pass, confirming the package installs correctly.
 - [Attribution analysis](docs/attribution-analysis.md): proxy versus agent contribution metrics and CSV definitions.
 - [Overhead analysis](docs/overhead-analysis.md): per-condition tokens, cost, latency, and detection gains.
 
+## Figures
+
+Regenerate all report figures from the latest metrics and companion analyses with:
+
+```bash
+.venv/bin/python scripts/plot_metrics.py
+```
+
+The command reads `results/metrics.csv`, `results/overhead.csv`, and `results/attribution.csv`, then writes 300 dpi PNG and vector PDF versions under `results/figures/`. Regenerate the overhead and attribution CSVs from a completed run first when those inputs are out of date.
+
 ## Project layout
 
 ```
